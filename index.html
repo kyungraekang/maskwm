@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MaskWM: Object-Centric World Modeling via Mask-Derived Geometry</title>
+  <meta name="description" content="MaskWM is an object-centric world model that builds one state per tracked object from segmentation masks: explicit 5D geometry computed from mask moments plus appearance features pooled within the same mask.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="MaskWM: Object-Centric World Modeling via Mask-Derived Geometry">
+  <meta property="og:description" content="An object-centric world model that builds one state per tracked object from segmentation masks: explicit 5D geometry from mask moments plus mask-pooled appearance features.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="static/images/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="static/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="nav">
+  <div class="nav-inner">
+    <a class="brand" href="#top"><span class="hl">Mask</span>WM</a>
+    <nav aria-label="Sections">
+      <a href="#abstract">Abstract</a>
+      <a href="#method">Method</a>
+      <a href="#dynamics">Dynamics</a>
+      <a href="#reasoning">Reasoning</a>
+      <a href="#real-world">Real-world</a>
+      <a href="#analysis">Analysis</a>
+      <a href="#bibtex">BibTeX</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- ───────────── Hero ───────────── -->
+  <section class="hero">
+    <div class="wrap">
+      <h1 class="title"><span class="hl">Mask</span>WM</h1>
+      <p class="subtitle">Object-Centric <b>W</b>orld <b>M</b>odeling via <b>Mask</b>-Derived Geometry</p>
+
+      <ul class="authors">
+        <li>Kyungrae Kang<sup>1</sup></li>
+        <li>Hyunuk Shin<sup>1</sup></li>
+        <li>Dongwon Kim<sup>2</sup></li>
+        <li>Suha Kwak<sup>1</sup></li>
+      </ul>
+      <p class="affils"><span><sup>1</sup>POSTECH</span><span><sup>2</sup>KAIST</span></p>
+
+      <div class="buttons">
+        <a class="btn primary" href="https://arxiv.org/abs/2612.07627" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/><path d="M9 13h7M9 17h7"/></svg>
+          arXiv
+        </a>
+        <a class="btn" href="https://arxiv.org/pdf/2612.07627" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 11 12 15.5 16.5 11"/><path d="M5 19.5h14"/></svg>
+          PDF
+        </a>
+        <span class="btn disabled" aria-disabled="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7 3.5 12l5 5"/><path d="M15.5 7l5 5-5 5"/></svg>
+          Code <em>coming soon</em>
+        </span>
+        <a class="btn" href="#bibtex">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17V9a3 3 0 0 1 3-3h1"/><path d="M5 12h4v5H5z"/><path d="M14 17V9a3 3 0 0 1 3-3h1"/><path d="M14 12h4v5h-4z"/></svg>
+          BibTeX
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── TL;DR ───────────── -->
+  <section class="tldr">
+    <div class="wrap">
+      <p class="lead">
+        MaskWM builds <strong>one state per tracked object</strong> from the masks of a frozen segmentation model:
+        explicit <strong>5D geometry computed from mask moments</strong>, plus appearance features pooled within the same mask.
+        A Transformer predictor, trained without image reconstruction, rolls these states out autoregressively.
+      </p>
+      <div class="stats">
+        <div class="stat">
+          <div class="num">&asymp;73<span>%</span></div>
+          <p>lower object-center error (ADE) over 40 rollout steps on CLEVRER than SlotFormer and OCVP-Seq</p>
+        </div>
+        <div class="stat">
+          <div class="num">3.89<span>px</span></div>
+          <p>10-step ADE on PHYRE, 32% lower than LPWM (5.72&nbsp;px)</p>
+        </div>
+        <div class="stat">
+          <div class="num">91.54<span>%</span></div>
+          <p>overall VQA accuracy on CLEVRER, 2.14 points above C-JEPA&nbsp;(V)</p>
+        </div>
+        <div class="stat">
+          <div class="num">38<span>%</span></div>
+          <p>lower ADE on moving objects in real-world Bowling videos than the best slot-based baseline</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── Abstract ───────────── -->
+  <section id="abstract" class="section">
+    <div class="wrap two-col">
+      <div>
+        <p class="eyebrow">Abstract</p>
+        <h2>How should a world model represent objects?</h2>
+        <p>
+          A key question in visual world modeling is how to represent objects to predict their motion and interactions.
+          Many object-centric world models encode geometry implicitly in learned slots or estimate explicit geometric attributes with learned encoders.
+          We introduce MaskWM, an object-centric world model that constructs one state for each tracked object from the masks of a frozen segmentation model.
+          Each state combines explicit 5D geometry computed from the moments of the object's mask&mdash;capturing center, size, orientation, and elongation&mdash;with appearance features pooled within the same mask from a frozen visual encoder.
+        </p>
+        <p>
+          A causal tracker maintains object correspondence across frames, and a Transformer-based dynamics predictor, trained without image reconstruction, autoregressively forecasts per-step changes in geometry and appearance.
+          Compared with the evaluated object-centric world models, MaskWM reduces object-center trajectory error on synthetic and real-world videos, improves foreground mask overlap in future frames, and achieves higher accuracy on predictive questions in physical reasoning benchmarks.
+          Ablations show that mask-derived geometry substantially reduces trajectory error and complements appearance features in physical reasoning.
+        </p>
+      </div>
+      <figure class="fig narrow">
+        <img class="zoomable" src="static/images/teaser.png" width="1313" height="1452" loading="lazy"
+             alt="Four ways to represent a scene with four objects: (a) patch tokens on a spatial grid, (b) learned slots, (c) learned particles at keypoints, (d) MaskWM, with a center and principal axis drawn on each object mask.">
+        <figcaption>
+          <b>Comparison of scene representations.</b>
+          (a) Patch tokens arranged on a spatial grid.
+          (b) Learned slots representing individual objects.
+          (c) Learned particles centered at keypoints.
+          (d) MaskWM derives geometry directly from object masks, making each object's center, size, orientation, and elongation explicit in its state.
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ───────────── Method ───────────── -->
+  <section id="method" class="section alt">
+    <div class="wrap">
+      <p class="eyebrow">Method</p>
+      <h2>One token per object, with geometry read from its mask</h2>
+
+      <figure class="fig">
+        <img class="zoomable" src="static/images/method.png" width="2063" height="775" loading="lazy"
+             alt="Overview of MaskWM in three panels: (a) the object tokenizer turns each mask into center, size, shape and pooled appearance features; (b) a Transformer with geometry and appearance heads predicts changes that are added to the latest state; (c) predicted tokens are evaluated on object dynamics and on physical reasoning.">
+      </figure>
+
+      <div class="cards three">
+        <div class="card">
+          <span class="tag">a</span>
+          <h3>Object tokenizer <small>frozen</small></h3>
+          <p>Frozen SAM&nbsp;3 segments each observed frame, and a causal tracker links the masks across frames.
+             Each object token combines geometry computed from mask moments with DINOv3 features obtained by mask-weighted average pooling.</p>
+        </div>
+        <div class="card">
+          <span class="tag">b</span>
+          <h3>Dynamics prediction <small>trained</small></h3>
+          <p>A Transformer-based predictor uses separate heads to predict changes in geometry and appearance.
+             The changes are added to the latest input state, and the resulting tokens are fed back for autoregressive rollout.
+             Targets are object tokens extracted from future frames, with no image reconstruction loss.</p>
+        </div>
+        <div class="card">
+          <span class="tag">c</span>
+          <h3>Evaluation tasks</h3>
+          <p>Predicted geometry provides object-center trajectories and elliptical foreground masks.
+             For physical reasoning, ALOE uses observed object tokens, with predicted tokens included only for predictive questions.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── Object dynamics ───────────── -->
+  <section id="dynamics" class="section">
+    <div class="wrap">
+      <p class="eyebrow">Results</p>
+      <h2>Object dynamics prediction</h2>
+      <p class="intro">
+        MaskWM reads object centers directly from its predicted geometry, while the slot-based baselines compute them from their decoded masks.
+        All models observe 6 frames and then roll out in open loop.
+      </p>
+
+      <h3 class="sub">CLEVRER <small>40 rollout steps</small></h3>
+      <p class="intro">
+        MaskWM is trained with a 10-step prediction horizon. It achieves the lowest center error at every step,
+        and its elliptical masks overlap the reference foreground more than the decoded masks of the baselines
+        (55.65% vs. 38.92% for SlotFormer, mean FG-mIoU over steps 1&ndash;40).
+      </p>
+
+      <div class="chart-block">
+        <ul class="legend" aria-label="Models">
+          <li><i style="background:var(--c-maskwm)"></i><b>MaskWM</b></li>
+          <li><i style="background:var(--c-slotformer)"></i>SlotFormer</li>
+          <li><i style="background:var(--c-ocvp)"></i>OCVP-Seq</li>
+          <li><i style="background:var(--c-cjepa)"></i>C-JEPA</li>
+        </ul>
+        <div class="charts two">
+          <div class="chart" id="chart-clevrer-err">
+            <h4>Mean object-center error (px) <span class="dir">&darr; lower is better</span></h4>
+          </div>
+          <div class="chart" id="chart-clevrer-iou">
+            <h4>Foreground mIoU (%) <span class="dir">&uarr; higher is better</span></h4>
+          </div>
+        </div>
+        <details class="values">
+          <summary>Values at steps 1, 10, 20, 30, 40</summary>
+          <div class="table-scroll" id="clevrer-values"></div>
+          <p class="muted small">Curve values are read from the figure in the paper.</p>
+        </details>
+      </div>
+
+      <figure class="fig">
+        <img class="zoomable" src="static/images/clevrer_traj.png" width="1920" height="1062" loading="lazy"
+             alt="Four CLEVRER validation scenes, each shown for C-JEPA, SlotFormer, OCVP-Seq, MaskWM and the ground truth, with predicted object-center trajectories overlaid on the last observed frame.">
+        <figcaption>
+          <b>Qualitative trajectory prediction on CLEVRER.</b>
+          Each row shows one validation example, with collisions during the predicted steps in (c, d) but not in (a, b).
+          Predicted and reference (GT) object-center trajectories over the 40 predicted steps are overlaid on the last observed frame, and dots mark the final positions.
+        </figcaption>
+      </figure>
+
+      <h3 class="sub">PHYRE <small>10 rollout steps, no action inputs</small></h3>
+      <p class="intro">
+        MaskWM achieves an ADE of 3.89&nbsp;px, 32.0% lower than LPWM, and the lowest ADE on both stationary objects and objects involved in collisions.
+      </p>
+
+      <div class="chart-block">
+        <div class="bars-grid" style="--max:19.83">
+          <div class="bars">
+            <h4>All evaluated objects</h4>
+            <div class="bar-row"><span>C-JEPA</span><div class="track"><i style="--v:13.37;background:var(--c-cjepa)"></i><b>13.37</b></div></div>
+            <div class="bar-row"><span>SlotFormer</span><div class="track"><i style="--v:6.03;background:var(--c-slotformer)"></i><b>6.03</b></div></div>
+            <div class="bar-row"><span>LPWM</span><div class="track"><i style="--v:5.72;background:var(--c-lpwm)"></i><b>5.72</b></div></div>
+            <div class="bar-row ours"><span>MaskWM</span><div class="track"><i style="--v:3.89;background:var(--c-maskwm)"></i><b>3.89</b></div></div>
+          </div>
+          <div class="bars">
+            <h4>Stationary objects</h4>
+            <div class="bar-row"><span>C-JEPA</span><div class="track"><i style="--v:9.27;background:var(--c-cjepa)"></i><b>9.27</b></div></div>
+            <div class="bar-row"><span>SlotFormer</span><div class="track"><i style="--v:4.00;background:var(--c-slotformer)"></i><b>4.00</b></div></div>
+            <div class="bar-row"><span>LPWM</span><div class="track"><i style="--v:3.37;background:var(--c-lpwm)"></i><b>3.37</b></div></div>
+            <div class="bar-row ours"><span>MaskWM</span><div class="track"><i style="--v:0.92;background:var(--c-maskwm)"></i><b>0.92</b></div></div>
+          </div>
+          <div class="bars">
+            <h4>Objects in collisions</h4>
+            <div class="bar-row"><span>C-JEPA</span><div class="track"><i style="--v:19.83;background:var(--c-cjepa)"></i><b>19.83</b></div></div>
+            <div class="bar-row"><span>SlotFormer</span><div class="track"><i style="--v:9.69;background:var(--c-slotformer)"></i><b>9.69</b></div></div>
+            <div class="bar-row"><span>LPWM</span><div class="track"><i style="--v:10.85;background:var(--c-lpwm)"></i><b>10.85</b></div></div>
+            <div class="bar-row ours"><span>MaskWM</span><div class="track"><i style="--v:7.78;background:var(--c-maskwm)"></i><b>7.78</b></div></div>
+          </div>
+        </div>
+        <p class="chart-caption"><b>Trajectory prediction on the PHYRE test tasks.</b> 10-step ADE in pixels (lower is better), on one shared scale.</p>
+      </div>
+
+      <figure class="fig">
+        <img class="zoomable" src="static/images/phyre_traj.png" width="1920" height="1540" loading="lazy"
+             alt="Four PHYRE test tasks, each shown for C-JEPA, SlotFormer, LPWM, MaskWM and the ground truth, with predicted object-center trajectories overlaid on the last observed frame.">
+        <figcaption>
+          <b>Qualitative trajectory prediction on PHYRE.</b>
+          Each row shows one test example.
+          Predicted and ground-truth (GT) object-center trajectories over the 10 predicted steps are overlaid on the last observed frame, and dots mark the final positions.
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ───────────── Physical reasoning ───────────── -->
+  <section id="reasoning" class="section alt">
+    <div class="wrap">
+      <p class="eyebrow">Results</p>
+      <h2>Physical reasoning</h2>
+      <p class="intro">
+        We train ALOE for visual question answering with the dynamics predictor frozen, and include predicted object states only for predictive questions.
+        MaskWM achieves the highest overall accuracy on both CLEVRER and ComPhy, with the largest gain on predictive questions on CLEVRER.
+      </p>
+
+      <div class="table-card">
+        <div class="table-scroll">
+          <table class="data">
+            <thead>
+              <tr>
+                <th rowspan="2" class="left">Model</th>
+                <th colspan="5" class="group">CLEVRER</th>
+                <th colspan="4" class="group">ComPhy</th>
+              </tr>
+              <tr>
+                <th>Overall</th><th>Desc.</th><th>Expl.</th><th>Pred.</th><th>CF</th>
+                <th class="sep">Overall</th><th>Fact.</th><th>Pred.</th><th>CF</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th class="left">SlotFormer (S)</th><td>79.44</td><td>85.22</td><td>80.96</td><td>70.79</td><td>47.29</td><td class="sep">42.3</td><td>47.0</td><td>29.9</td><td>40.1</td></tr>
+              <tr><th class="left">OCVP-Seq (S)</th><td>83.11</td><td>87.85</td><td>85.37</td><td>75.52</td><td>56.06</td><td class="sep">43.1</td><td>47.8</td><td>31.1</td><td>41.1</td></tr>
+              <tr><th class="left">C-JEPA (S)</th><td>83.88</td><td>87.81</td><td>87.27</td><td>77.25</td><td>60.19</td><td class="sep">42.3</td><td>46.1</td><td>32.8</td><td>40.5</td></tr>
+              <tr><th class="left">C-JEPA (V)</th><td>89.40</td><td>92.84</td><td>90.74</td><td>86.93</td><td>68.81</td><td class="sep">44.1</td><td>46.9</td><td>33.3</td><td><b>43.4</b></td></tr>
+              <tr class="ours"><th class="left">MaskWM</th><td><b>91.54</b></td><td><b>94.31</b></td><td><b>94.00</b></td><td><b>93.90</b></td><td><b>72.11</b></td><td class="sep"><b>46.9</b></td><td><b>52.6</b></td><td><b>38.4</b></td><td><b>43.4</b></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-caption">
+          <b>Physical reasoning on CLEVRER and ComPhy.</b>
+          Per-question VQA accuracy (%) on the validation splits; <i>Overall</i> includes all question types.
+          Desc., Expl., Pred., CF, and Fact. denote descriptive, explanatory, predictive, counterfactual, and factual questions.
+          (S) and (V) denote SAVi and VideoSAUR slot encoders.
+          CLEVRER baseline scores are taken from C-JEPA; the paper also reports per-option accuracy.
+        </p>
+      </div>
+
+      <div class="cards two gap-top">
+        <div class="card delta">
+          <h3>Predicted states help predictive questions</h3>
+          <p>Predictive per-question accuracy with observed states only (Obs.) and with states predicted by the world model included (+WM).</p>
+          <div class="delta-row"><span>CLEVRER</span><b>85.73</b><i aria-hidden="true">&rarr;</i><b class="up">93.90</b><em>+8.17 pts</em></div>
+          <div class="delta-row"><span>ComPhy</span><b>33.3</b><i aria-hidden="true">&rarr;</i><b class="up">38.4</b><em>+5.1 pts</em></div>
+        </div>
+        <div class="card">
+          <h3>Geometry and appearance play different roles</h3>
+          <p>A geometry-only variant reaches 47.93% overall accuracy on CLEVRER, compared with 91.54% for the full model, so appearance is important for VQA.
+             Adding geometry to appearance further improves predictive and counterfactual accuracy: spatial information complements appearance.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── Real-world ───────────── -->
+  <section id="real-world" class="section">
+    <div class="wrap">
+      <p class="eyebrow">Results</p>
+      <h2>Real-world videos <small>GS Physics</small></h2>
+      <p class="intro">
+        On the Bowling and Cube Stacks scenarios of GS Physics, SAVi groups several bowling pins into a single slot while the ball and the cubes remain in the background,
+        and the fine-tuned VideoSAUR merges adjacent objects into a single slot.
+        SAM&nbsp;3 separates the adjacent objects into individual masks, from which MaskWM builds one state per object.
+      </p>
+
+      <figure class="fig mid">
+        <img class="zoomable" src="static/images/gs_decomposition.png" width="1625" height="652" loading="lazy"
+             alt="Bowling and Cube frames with the slots produced by SAVi and VideoSAUR and the instance masks produced by SAM 3 shown as colored regions.">
+        <figcaption>
+          <b>Object decomposition on GS Physics.</b>
+          Colored regions indicate the slots produced by SAVi and VideoSAUR and the instance masks produced by SAM&nbsp;3.
+          Images are cropped and enlarged to highlight the objects of interest.
+        </figcaption>
+      </figure>
+
+      <p class="intro">
+        Given 6 observed frames, each method predicts the next 10 frames.
+        Among all evaluated methods, including the zero- and constant-velocity baselines, MaskWM achieves the lowest ADE and FDE on moving objects in both scenarios.
+        Relative to the best slot-based baseline, OCVP-Seq, it reduces ADE by 38% on Bowling and 21% on Cube.
+      </p>
+
+      <div class="table-card mid">
+        <div class="table-scroll">
+          <table class="data">
+            <thead>
+              <tr>
+                <th rowspan="2" class="left">Model</th>
+                <th colspan="3" class="group">Bowling</th>
+                <th colspan="3" class="group">Cube</th>
+              </tr>
+              <tr>
+                <th>ADE</th><th>FDE</th><th>EPE</th>
+                <th class="sep">ADE</th><th>FDE</th><th>EPE</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="ref"><th class="left">Zero velocity</th><td>22.3</td><td>36.4</td><td>1.0</td><td class="sep">26.6</td><td>42.6</td><td>1.9</td></tr>
+              <tr class="ref rule"><th class="left">Constant velocity</th><td>19.8</td><td>38.3</td><td>3.1</td><td class="sep">34.4</td><td>66.8</td><td>8.7</td></tr>
+              <tr><th class="left">SlotFormer</th><td>21.6</td><td>31.5</td><td>7.9</td><td class="sep">29.8</td><td>41.4</td><td>12.4</td></tr>
+              <tr><th class="left">OCVP-Seq</th><td>19.6</td><td>29.2</td><td>4.0</td><td class="sep">28.6</td><td>39.7</td><td>6.4</td></tr>
+              <tr><th class="left">C-JEPA</th><td>26.5</td><td>34.2</td><td>12.8</td><td class="sep">40.8</td><td>51.0</td><td>19.5</td></tr>
+              <tr class="ours"><th class="left">MaskWM</th><td><b>12.2</b></td><td><b>20.7</b></td><td><b>1.9</b></td><td class="sep"><b>22.5</b></td><td><b>34.5</b></td><td><b>3.1</b></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-caption">
+          <b>Trajectory prediction on GS Physics.</b>
+          All methods are evaluated on a shared set of objects separated by both fine-tuned VideoSAUR and SAM&nbsp;3.
+          ADE and FDE are for moving objects and EPE is for stationary objects, all in pixels.
+          The zero- and constant-velocity baselines start from the reference object centers.
+          Bold marks the lowest error among learned models in each column.
+        </p>
+      </div>
+
+      <figure class="fig">
+        <img class="zoomable" src="static/images/gs_rollout.png" width="1920" height="1180" loading="lazy"
+             alt="Two Bowling and two Cube test windows, each shown for C-JEPA, SlotFormer, OCVP-Seq, MaskWM and the ground truth, with predicted object-center trajectories overlaid on the last observed frame.">
+        <figcaption>
+          <b>Qualitative trajectory prediction on GS Physics.</b>
+          Each row shows one test window, two on Bowling and two on Cube.
+          Predicted and reference (GT) object-center trajectories over the 10 predicted frames are overlaid on the last observed frame,
+          faint lines show the GT over the observed frames, and dots mark the final positions.
+          We selected windows in which MaskWM is close to the GT; the table above reports all windows. Faces are blurred.
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ───────────── Analysis ───────────── -->
+  <section id="analysis" class="section alt">
+    <div class="wrap">
+      <p class="eyebrow">Analysis</p>
+      <h2>What does explicit geometry buy?</h2>
+
+      <div class="cards two">
+        <div class="card pad0">
+          <div class="card-head">
+            <h3>Geometry representation</h3>
+            <p>Compared with predicting geometry from appearance alone, the full geometry reduces ADE@10 by 69.3% and ADE@40 by 35.9% on CLEVRER.
+               Object centers give the largest reduction; size and shape add further improvements at both horizons.</p>
+          </div>
+          <div class="table-scroll">
+            <table class="data compact">
+              <thead><tr><th class="left">Geometry input</th><th>Dim.</th><th>ADE@10</th><th>ADE@40</th></tr></thead>
+              <tbody>
+                <tr><th class="left">None</th><td>0</td><td>5.071</td><td>20.99</td></tr>
+                <tr><th class="left">Center</th><td>2</td><td>1.710</td><td>14.10</td></tr>
+                <tr><th class="left">Center + size</th><td>3</td><td>1.635</td><td>13.88</td></tr>
+                <tr class="ours"><th class="left">Center + size + shape (full)</th><td>5</td><td><b>1.556</b></td><td><b>13.45</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="table-caption in-card">ADE in pixels over 10- and 40-step rollouts on CLEVRER. Shape encodes orientation and elongation from second-order mask moments.</p>
+        </div>
+
+        <div class="card pad0">
+          <div class="card-head">
+            <h3>Same appearance features, different states</h3>
+            <p>When the baselines receive the same DINOv3 features pooled within the same SAM&nbsp;3 masks (VFM), they lie within 0.5 points of each other overall,
+               and MaskWM is 4.94 points above the best of them.</p>
+          </div>
+          <div class="table-scroll">
+            <table class="data compact">
+              <thead><tr><th class="left">Model</th><th>Overall</th><th>Desc.</th><th>Expl.</th><th>Pred.</th><th>CF</th></tr></thead>
+              <tbody>
+                <tr><th class="left">SlotFormer (VFM)</th><td>86.54</td><td>91.28</td><td>86.02</td><td>85.84</td><td>59.35</td></tr>
+                <tr><th class="left">OCVP-Seq (VFM)</th><td>86.15</td><td>90.70</td><td>86.27</td><td>84.01</td><td>60.03</td></tr>
+                <tr><th class="left">C-JEPA (VFM, |<i>M</i>| = 0)</th><td>86.10</td><td>90.39</td><td>86.09</td><td>86.81</td><td>60.62</td></tr>
+                <tr><th class="left">C-JEPA (VFM, |<i>M</i>| = 4)</th><td>86.60</td><td>91.36</td><td>86.64</td><td>79.43</td><td>61.21</td></tr>
+                <tr class="ours"><th class="left">MaskWM</th><td><b>91.54</b></td><td><b>94.31</b></td><td><b>94.00</b></td><td><b>93.90</b></td><td><b>72.11</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="table-caption in-card">CLEVRER VQA, per-question accuracy (%). |<i>M</i>| is the number of objects selected for masking in the observed context during C-JEPA training.</p>
+        </div>
+      </div>
+
+      <div class="speed">
+        <div class="stat inline">
+          <div class="num">454<span>steps/s</span></div>
+          <p>predictor throughput for a 40-step rollout on PHYRE, the highest among the three compared models</p>
+        </div>
+        <div class="stat inline">
+          <div class="num">+84<span>ms</span></div>
+          <p>added end-to-end time when the rollout is extended from 1 to 40 steps; the masks are obtained once, over the observed frames</p>
+        </div>
+        <p class="muted small">Timings on a single NVIDIA RTX A5000 GPU with a batch size of 1.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── BibTeX ───────────── -->
+  <section id="bibtex" class="section">
+    <div class="wrap">
+      <p class="eyebrow">Citation</p>
+      <h2>BibTeX</h2>
+      <div class="bib">
+        <button type="button" id="copy-bib" class="copy">Copy</button>
+<pre id="bib-text">@article{kang2026maskwm,
+  title   = {MaskWM: Object-Centric World Modeling via Mask-Derived Geometry},
+  author  = {Kang, Kyungrae and Shin, Hyunuk and Kim, Dongwon and Kwak, Suha},
+  journal = {arXiv preprint arXiv:2612.07627},
+  year    = {2026}
+}</pre>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <p><span class="hl">Mask</span>WM &middot; POSTECH &middot; KAIST</p>
+    <p class="muted small">&copy; 2026 The authors.</p>
+  </div>
+</footer>
+
+<dialog id="lightbox" aria-label="Enlarged figure">
+  <img alt="">
+</dialog>
+
+<script src="static/js/main.js"></script>
+</body>
+</html>
